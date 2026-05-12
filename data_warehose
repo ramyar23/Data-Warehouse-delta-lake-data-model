@@ -1,0 +1,992 @@
+# Data Engineering Deep Guide
+
+## Data Warehouse + Delta Lake + Data Modeling
+
+### With Real Examples and Project Ideas
+
+---
+
+# Table of Contents
+
+1. What is a Data Warehouse?
+2. OLTP vs OLAP
+3. Data Warehouse Architecture
+4. Fact and Dimension Tables
+5. Star Schema
+6. Snowflake Schema
+7. Slowly Changing Dimensions (SCD)
+8. Partitioning in Data Warehouses
+9. Real Data Warehouse Example
+10. What is Delta Lake?
+11. Problems in Traditional Data Lakes
+12. Delta Lake Architecture
+13. ACID Transactions
+14. Time Travel
+15. Schema Evolution
+16. Merge / Upsert
+17. Delta Lake Project Example
+18. Data Modeling Deep Dive
+19. Normalization vs Denormalization
+20. One-to-One / One-to-Many / Many-to-Many
+21. Real Data Modeling Examples
+22. Hospital Data Model
+23. E-Commerce Data Model
+24. Ride Booking Data Model
+25. Production-Level Concepts
+26. End-to-End Project Architectures
+27. Interview Questions
+28. Best Practices
+
+---
+
+# 1. What is a Data Warehouse?
+
+A Data Warehouse is a centralized analytical storage system used for reporting, dashboards, analytics, and business intelligence.
+
+It stores historical structured data from multiple systems.
+
+Examples:
+
+* sales reports
+* customer analytics
+* finance KPIs
+* hospital reports
+* inventory analytics
+
+---
+
+# Real-Life Example
+
+A Walmart-like company has:
+
+* orders database
+* customer app
+* payment system
+* inventory system
+
+Data from all systems is loaded into a central warehouse.
+
+Business teams use this warehouse to answer:
+
+* Which products sell most?
+* Daily revenue?
+* Top customers?
+* Region-wise sales?
+
+---
+
+# 2. OLTP vs OLAP
+
+| OLTP                 | OLAP                    |
+| -------------------- | ----------------------- |
+| Transaction systems  | Analytics systems       |
+| Fast inserts/updates | Complex queries         |
+| Small queries        | Large aggregations      |
+| Current data         | Historical data         |
+| Example: Orders DB   | Example: Data Warehouse |
+
+---
+
+# OLTP Example
+
+```sql
+INSERT INTO orders VALUES (101, 500)
+```
+
+Small transactional operation.
+
+---
+
+# OLAP Example
+
+```sql
+SELECT region,
+SUM(amount)
+FROM sales
+GROUP BY region
+```
+
+Large analytical query.
+
+---
+
+# 3. Data Warehouse Architecture
+
+Typical architecture:
+
+```text
+Source Systems
+↓
+Ingestion Layer
+↓
+Data Lake (Bronze)
+↓
+Transformation Layer
+↓
+Data Warehouse
+↓
+BI Dashboards
+```
+
+---
+
+# AWS Example
+
+```text
+MySQL + APIs + CSV
+↓
+S3 Bronze
+↓
+Glue/Spark ETL
+↓
+Redshift/Snowflake
+↓
+Power BI/Tableau
+```
+
+---
+
+# 4. Fact and Dimension Tables
+
+This is one of the MOST IMPORTANT concepts.
+
+---
+
+# Fact Table
+
+Stores measurable business events.
+
+Examples:
+
+* sales amount
+* quantity
+* rides
+* payments
+
+---
+
+# Sales Fact Table
+
+| order_id | customer_id | product_id | date_id | amount |
+| -------- | ----------- | ---------- | ------- | ------ |
+| 1        | 101         | 201        | 301     | 500    |
+| 2        | 102         | 202        | 302     | 300    |
+
+Measures:
+
+* amount
+* quantity
+* profit
+
+---
+
+# Dimension Table
+
+Stores descriptive information.
+
+Examples:
+
+* customer details
+* product details
+* location
+* date
+
+---
+
+# Customer Dimension
+
+| customer_id | name | city      | state     |
+| ----------- | ---- | --------- | --------- |
+| 101         | Ram  | Bangalore | Karnataka |
+| 102         | John | Delhi     | Delhi     |
+
+---
+
+# 5. Star Schema
+
+Most common warehouse model.
+
+Structure:
+
+```text
+         Customer Dim
+               |
+Product Dim — Fact Sales — Date Dim
+               |
+          Store Dim
+```
+
+Fact table at center.
+Dimensions around it.
+
+---
+
+# Benefits
+
+* fast analytics
+* easy joins
+* simple reporting
+* business friendly
+
+---
+
+# Example Query
+
+```sql
+SELECT d.month,
+SUM(f.amount)
+FROM fact_sales f
+JOIN dim_date d
+ON f.date_id = d.date_id
+GROUP BY d.month
+```
+
+---
+
+# 6. Snowflake Schema
+
+Normalized version of star schema.
+
+Example:
+
+```text
+Customer Dim
+↓
+City Dim
+↓
+State Dim
+```
+
+More joins.
+Less redundancy.
+
+---
+
+# Star vs Snowflake
+
+| Star           | Snowflake    |
+| -------------- | ------------ |
+| Simple         | Complex      |
+| Faster queries | More joins   |
+| Denormalized   | Normalized   |
+| More storage   | Less storage |
+
+---
+
+# 7. Slowly Changing Dimensions (SCD)
+
+Very important interview topic.
+
+Used when dimension values change over time.
+
+Example:
+
+Customer changes city.
+
+---
+
+# SCD Type 1
+
+Overwrite old value.
+
+Old:
+
+```text
+Ram -> Bangalore
+```
+
+New:
+
+```text
+Ram -> Hyderabad
+```
+
+No history.
+
+---
+
+# SCD Type 2
+
+Maintain history.
+
+| customer_id | city      | start_date | end_date | current_flag |
+| ----------- | --------- | ---------- | -------- | ------------ |
+| 101         | Bangalore | 2024       | 2025     | N            |
+| 101         | Hyderabad | 2025       | NULL     | Y            |
+
+Most important type in industry.
+
+---
+
+# SCD Type 3
+
+Store previous value in extra column.
+
+---
+
+# 8. Partitioning in Data Warehouse
+
+Very important for performance.
+
+Example:
+
+```text
+sales/year=2026/month=04/day=28
+```
+
+Benefits:
+
+* faster queries
+* lower scan cost
+* partition pruning
+
+---
+
+# 9. Real Data Warehouse Example
+
+Hospital Warehouse:
+
+Fact Tables:
+
+* fact_admissions
+* fact_payments
+* fact_lab_results
+
+Dimension Tables:
+
+* dim_patient
+* dim_doctor
+* dim_hospital
+* dim_date
+
+---
+
+# Example Analytics
+
+* admissions by city
+* revenue by hospital
+* doctor performance
+* monthly patient count
+
+---
+
+# 10. What is Delta Lake?
+
+Delta Lake is a storage layer built on top of data lakes.
+
+Created to solve problems in traditional data lakes.
+
+Usually used with:
+
+* Spark
+* Databricks
+
+---
+
+# Traditional Data Lake Problems
+
+Without Delta:
+
+* dirty data
+* duplicate records
+* no ACID transactions
+* schema corruption
+* failed writes
+* no updates/deletes easily
+
+---
+
+# Delta Lake Solves
+
+* ACID transactions
+* schema enforcement
+* upserts
+* deletes
+* time travel
+* reliable pipelines
+
+---
+
+# 11. Delta Lake Architecture
+
+```text
+Raw Files
+↓
+Delta Transaction Log
+↓
+Reliable Delta Tables
+```
+
+---
+
+# 12. ACID Transactions
+
+ACID means:
+
+* Atomicity
+* Consistency
+* Isolation
+* Durability
+
+Example:
+
+If Spark job fails halfway,
+Delta prevents partial corrupted table.
+
+---
+
+# 13. Time Travel
+
+One of coolest features.
+
+Query older table version.
+
+Example:
+
+```python
+spark.read.format("delta") \
+.option("versionAsOf", 2) \
+.load("/delta/sales")
+```
+
+Useful for:
+
+* rollback
+* debugging
+* auditing
+
+---
+
+# 14. Schema Evolution
+
+Suppose new column added.
+
+Old schema:
+
+```text
+id, amount
+```
+
+New schema:
+
+```text
+id, amount, discount
+```
+
+Delta can evolve schema safely.
+
+---
+
+# 15. Merge / Upsert
+
+Very important.
+
+Update existing + insert new.
+
+Example:
+
+```python
+from delta.tables import DeltaTable
+
+customers.alias("t") \
+.merge(new_data.alias("s"),
+"t.id = s.id") \
+.whenMatchedUpdateAll() \
+.whenNotMatchedInsertAll() \
+.execute()
+```
+
+---
+
+# Real Use Case
+
+Daily customer updates.
+
+* existing customers updated
+* new customers inserted
+
+---
+
+# 16. Delta Lake Bronze Silver Gold
+
+```text
+Bronze -> raw
+Silver -> cleaned
+Gold -> business aggregates
+```
+
+---
+
+# Bronze Example
+
+Raw logs.
+
+---
+
+# Silver Example
+
+Cleaned validated data.
+
+---
+
+# Gold Example
+
+Daily KPIs.
+
+---
+
+# 17. Delta Lake Project Example
+
+E-Commerce Project:
+
+Sources:
+
+* orders API
+* payments DB
+* inventory CSV
+
+Pipeline:
+
+```text
+Sources
+↓
+S3 Bronze Delta
+↓
+Spark Cleaning
+↓
+Silver Delta Tables
+↓
+Business Aggregations
+↓
+Gold Delta Tables
+↓
+Power BI Dashboard
+```
+
+---
+
+# Production Features
+
+* partitioning
+* merge upserts
+* schema evolution
+* CDC handling
+* retries
+* monitoring
+
+---
+
+# 18. Data Modeling Deep Dive
+
+Data modeling means designing how data is structured.
+
+Good model:
+
+* faster queries
+* cleaner joins
+* scalable analytics
+* easier maintenance
+
+---
+
+# 19. Normalization vs Denormalization
+
+# Normalization
+
+Split data into multiple tables.
+
+Benefits:
+
+* less redundancy
+* cleaner updates
+
+---
+
+# Example
+
+Customers:
+
+| customer_id | name | city_id |
+
+Cities:
+
+| city_id | city_name |
+
+---
+
+# Denormalization
+
+Combine data for analytics.
+
+| customer_id | name | city |
+
+Fewer joins.
+Faster reads.
+
+---
+
+# 20. Relationship Types
+
+# One-to-One
+
+Person ↔ Passport
+
+---
+
+# One-to-Many
+
+Customer → Orders
+
+One customer has many orders.
+
+---
+
+# Many-to-Many
+
+Students ↔ Courses
+
+Need bridge table.
+
+---
+
+# 21. E-Commerce Data Model
+
+Tables:
+
+Customers
+Products
+Orders
+Payments
+Shipments
+
+---
+
+# Fact Table
+
+fact_orders
+
+Measures:
+
+* sales amount
+* quantity
+
+---
+
+# Dimensions
+
+* dim_customer
+* dim_product
+* dim_date
+* dim_store
+
+---
+
+# Example Analytics
+
+* top products
+* customer lifetime value
+* monthly revenue
+* category trends
+
+---
+
+# 22. Hospital Data Model
+
+Fact Tables:
+
+* fact_visits
+* fact_billing
+* fact_prescriptions
+
+Dimension Tables:
+
+* dim_patient
+* dim_doctor
+* dim_hospital
+* dim_date
+
+---
+
+# Analytics
+
+* patient count
+* revenue by department
+* doctor utilization
+* average stay duration
+
+---
+
+# 23. Ride Booking Data Model
+
+Fact Tables:
+
+* fact_rides
+* fact_payments
+
+Dimensions:
+
+* dim_rider
+* dim_driver
+* dim_city
+* dim_time
+
+---
+
+# Analytics
+
+* rides per city
+* cancellation rate
+* driver earnings
+* peak hour demand
+
+---
+
+# 24. Production-Level Concepts
+
+Very important.
+
+---
+
+# Incremental Loads
+
+Process only new data.
+
+---
+
+# CDC
+
+Capture inserts/updates/deletes.
+
+---
+
+# Idempotency
+
+Running same job twice should not duplicate data.
+
+---
+
+# Data Quality Checks
+
+* null checks
+* duplicate checks
+* schema validation
+* row counts
+
+---
+
+# Small File Problem
+
+Too many tiny parquet files reduce performance.
+
+Need compaction.
+
+---
+
+# Partition Strategy
+
+Choose based on query patterns.
+
+---
+
+# Monitoring
+
+Use:
+
+* logs
+* alerts
+* retries
+* SLA checks
+
+---
+
+# 25. End-to-End Project 1
+
+# Walmart Sales Analytics Pipeline
+
+---
+
+# Requirements
+
+Process 2 TB sales data daily.
+
+Need:
+
+* dashboards
+* customer analytics
+* inventory reports
+
+---
+
+# Architecture
+
+```text
+Stores + APIs + ERP
+↓
+S3 Bronze
+↓
+Spark/Glue ETL
+↓
+Delta Silver
+↓
+Gold Aggregates
+↓
+Redshift/Snowflake
+↓
+Power BI
+```
+
+---
+
+# Production Features
+
+* partitioning by date
+* Delta merge
+* incremental loads
+* retries
+* EventBridge scheduling
+* CloudWatch monitoring
+
+---
+
+# 26. End-to-End Project 2
+
+# Hospital Analytics Platform
+
+---
+
+# Requirements
+
+Need analytics for:
+
+* admissions
+* billing
+* prescriptions
+* doctor performance
+
+---
+
+# Architecture
+
+```text
+Hospital Systems
+↓
+S3 Bronze
+↓
+Glue/Spark Cleaning
+↓
+Delta Silver
+↓
+Gold KPI Tables
+↓
+Athena/Power BI
+```
+
+---
+
+# Advanced Features
+
+* HIPAA-style access control
+* patient masking
+* incremental ingestion
+* schema evolution
+
+---
+
+# 27. Interview Questions
+
+# Data Warehouse
+
+1. Difference between OLTP and OLAP?
+2. Star vs Snowflake?
+3. What is fact table?
+4. What is SCD Type 2?
+5. Why partitioning?
+
+---
+
+# Delta Lake
+
+1. Why Delta Lake?
+2. What problem does Delta solve?
+3. What is Time Travel?
+4. What is Merge?
+5. What is schema evolution?
+
+---
+
+# Data Modeling
+
+1. What is normalization?
+2. One-to-many relationship?
+3. Why denormalization in analytics?
+4. Fact vs dimension?
+5. How design warehouse for hospital data?
+
+---
+
+# 28. Best Practices
+
+# Data Warehouse
+
+* use surrogate keys
+* use partitioning
+* use parquet
+* avoid too many joins
+
+---
+
+# Delta Lake
+
+* optimize file sizes
+* vacuum old files
+* use merge carefully
+* maintain partitions
+
+---
+
+# Data Modeling
+
+* design based on business queries
+* avoid over-normalization for analytics
+* choose good primary keys
+* keep naming standards consistent
+
+---
+
+# Final Advice
+
+To become strong in production-level Data Engineering:
+
+1. Learn SQL deeply
+2. Learn Spark deeply
+3. Practice modeling
+4. Build warehouse projects
+5. Learn Delta Lake operations
+6. Practice system design
+7. Learn optimization concepts
+
+---
+
+# Suggested Practice Projects
+
+1. Walmart Sales Warehouse
+2. Hospital Analytics Lakehouse
+3. Uber Ride Pipeline
+4. Banking Transaction Analytics
+5. E-Commerce Customer 360
+
+---
+
+# Recommended Next Learning
+
+* Apache Iceberg
+* Apache Hudi
+* Kafka Streaming
+* Airflow
+* Advanced Spark Optimization
+* CDC Pipelines
+* Data Governance
+
+---
+
+END
